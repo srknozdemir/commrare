@@ -158,12 +158,60 @@ the limit α → 0.
 
 A matrix or data frame with species in rows and communities (sampling plots) in
 columns. Values may be presence–absence or abundances; abundances are reduced to
-presence–absence internally, since the estimators are occurrence-based. Species
-occurring in no community and communities holding no species are dropped with a
-warning.
+presence–absence internally, since the estimators are occurrence-based.
 
 This is the format used by the [`Rarity`](https://CRAN.R-project.org/package=Rarity)
 package (Leroy 2023), so the same object can be passed to both.
+
+### Three settings that affect the results
+
+The estimators are governed by three quantities. The first is the scale
+parameter; the other two are decisions about the dataset that are easily
+overlooked but that change every value the functions return. Each corresponds
+to an input cell in the spreadsheets accompanying the paper.
+
+**The scale parameter, `alpha`.** How steeply rarity declines as occurrence
+rises, and hence how far the score of an assemblage is determined by its rarest
+members. Values near zero weight all species almost equally, so that `rrCn`
+approaches species richness; large values confine appreciable weight to the
+species of lowest occurrence. A single value is rarely the right object of
+interest — use `rarityProfile()` to obtain the whole range at once.
+
+**The total number of communities, `C`.** This enters the rarity value of every
+species through `Qz = C - Qi + 1` and the mass function `Qz / (C + 1)`, so a
+change in `C` shifts all values, not merely those of the communities concerned.
+The default is the number of columns supplied. Plots in which no species was
+recorded are therefore **retained**, with a warning: an empty plot is still a
+sampled community and belongs in the total. Its `rrCn` is 0 and its `rCn` is
+`NA`. Pass `C` explicitly when the columns supplied are not the whole survey:
+
+```r
+rrCn(m, alpha = 1, C = ncol(m) + 3)   # three empty plots not in the matrix
+rrCn(m, alpha = 1, C = 10)            # or state the total directly
+```
+
+The difference is not negligible. Extending a ten-community dataset by three
+empty plots raises `rrCn` for the first community from 3.380 to 3.502, purely
+through the change in `C`.
+
+Species recorded in no community are removed, also with a warning. They belong
+to no assemblage, but if retained they would take the largest possible rarity
+value and so compress every other value in the rescaling to the unit interval.
+
+**The reference occurrence, `Qmax`.** This affects the rarity weights of Leroy
+et al. only, not the proposed estimators. Leroy et al. take `Qmax` to be the
+largest occurrence observed; following the paper, the default here is the total
+number of communities, that is, the largest occurrence a species could attain.
+In the ecological dataset the two differ, 99 against 107. To follow the original
+convention:
+
+```r
+leroyWeights(m, method = "w3", Qmax = max(rowSums(m)))
+rarityCorProfile(m, index = "rrCn", Qmax = max(rowSums(m)))
+```
+
+`C` is available in `rrCn()`, `rCn()`, `rarityProfile()` and
+`rarityCorProfile()`; `Qmax` in `leroyWeights()` and `rarityCorProfile()`.
 
 ## Comparison with existing rarity indices
 

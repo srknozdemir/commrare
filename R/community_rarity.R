@@ -27,18 +27,30 @@
          "and communities in columns.")
   }
   if (any(is.na(assemblages))) stop("'assemblages' must not contain NA values.")
-  assemblages[assemblages > 0] <- 1
-  if (!all(assemblages %in% c(0, 1))) {
+  if (any(assemblages < 0)) {
     stop("'assemblages' must contain non-negative values only.")
   }
+  assemblages[assemblages > 0] <- 1
+
+  ## Species recorded in no community are removed. They contribute to no
+  ## assemblage, but if retained they would take the largest possible rarity
+  ## value and so distort the rescaling of Section 3.3.
   if (any(rowSums(assemblages) == 0)) {
-    warning("Some species occur in no community; these were removed.")
+    warning(sum(rowSums(assemblages) == 0), " species occur in no community ",
+            "and were removed.")
     assemblages <- assemblages[rowSums(assemblages) > 0, , drop = FALSE]
   }
+
+  ## Communities holding no species are RETAINED. An empty plot is still a
+  ## sampled community and belongs in the total C, which enters Qz and the
+  ## mass function. Removing it would alter the rarity value of every species.
+  ## Its rarity-weighted richness is 0 and its community rarity undefined.
   if (any(colSums(assemblages) == 0)) {
-    warning("Some communities contain no species; these were removed.")
-    assemblages <- assemblages[, colSums(assemblages) > 0, drop = FALSE]
+    warning(sum(colSums(assemblages) == 0), " communities hold no species. ",
+            "They are retained in the total number of communities; their ",
+            "rrCn is 0 and their rCn is NA. Pass C explicitly to override.")
   }
+
   storage.mode(assemblages) <- "double"
   assemblages
 }
@@ -50,9 +62,16 @@
 ## -----------------------------------------------------------------------------
 .sub_labels <- function(x) {
   out <- lapply(x, function(z) {
-    m <- regmatches(z, regexec("^([A-Za-z]+)([0-9][0-9A-Za-z]*)$", z))[[1L]]
-    if (length(m) == 3L) {
-      bquote(.(m[2L])[.(m[3L])])
+    m <- regmatches(z, regexec("^([A-Za-z]+)([0-9]+)([a-z]*)$", z))[[1L]]
+    if (length(m) == 4L) {
+      base <- m[2L]; num <- m[3L]; suf <- m[4L]
+      if (nzchar(suf)) {
+        ## e.g. ISR1a: base italic, digit upright, trailing letter italic
+        bquote(italic(.(base))[.(num) * italic(.(suf))])
+      } else {
+        ## e.g. C1 or ISR2: base italic, digits upright
+        bquote(italic(.(base))[.(num)])
+      }
     } else {
       bquote(.(z))
     }
@@ -72,7 +91,7 @@
 ## small Qz and remains finite for large Qz, where 2^Qz would overflow.
 ## The large-Qz limit of this expression is Eq. 11 of the paper.
 ## -----------------------------------------------------------------------------
-edRarity <- function(assemblages, alpha = 1, scaled = TRUE) {
+edRarity <- function(assemblages, alpha = 1, scaled = TRUE, C = NULL) {
 
   assemblages <- .check_assemblages(assemblages)
   if (!is.numeric(alpha) || length(alpha) != 1L || alpha <= 0) {
@@ -80,7 +99,11 @@ edRarity <- function(assemblages, alpha = 1, scaled = TRUE) {
          "1e-10 to approximate the limit alpha -> 0.")
   }
 
-  C  <- ncol(assemblages)
+  if (is.null(C)) C <- ncol(assemblages)
+  if (!is.numeric(C) || length(C) != 1L || C < max(rowSums(assemblages))) {
+    stop("'C' must be a single number not smaller than the largest occurrence.")
+  }
+
   Qi <- rowSums(assemblages)
   Qz <- C - Qi + 1
   m  <- Qz / (C + 1)
@@ -102,9 +125,9 @@ edRarity <- function(assemblages, alpha = 1, scaled = TRUE) {
 ## Generalized relative community rarity-weighted richness (Eq. 15)
 ## Sum of the scaled species rarity values over the species of a community.
 ## -----------------------------------------------------------------------------
-rrCn <- function(assemblages, alpha = 1) {
-  assemblages <- .check_assemblages(assemblages)
-  w <- edRarity(assemblages, alpha = alpha, scaled = TRUE)
+rrCn <- function(assemblages, alpha = 1, C = NULL) {
+  assemblages <- suppressWarnings(.check_assemblages(assemblages))
+  w <- edRarity(assemblages, alpha = alpha, scaled = TRUE, C = C)
   out <- as.vector(crossprod(assemblages, w))
   names(out) <- colnames(assemblages)
   out
@@ -115,9 +138,12 @@ rrCn <- function(assemblages, alpha = 1) {
 ## Generalized relative community rarity (Eq. 16)
 ## Mean of the scaled species rarity values over the species of a community.
 ## -----------------------------------------------------------------------------
-rCn <- function(assemblages, alpha = 1) {
+rCn <- function(assemblages, alpha = 1, C = NULL) {
   assemblages <- .check_assemblages(assemblages)
-  rrCn(assemblages, alpha = alpha) / colSums(assemblages)
+  S <- colSums(assemblages)
+  out <- rrCn(assemblages, alpha = alpha, C = C) / S
+  out[S == 0] <- NA_real_
+  out
 }
 
 
@@ -127,14 +153,15 @@ rCn <- function(assemblages, alpha = 1) {
 ## -----------------------------------------------------------------------------
 rarityProfile <- function(assemblages,
                           alphas = c(1e-10, 0.5, 1, 2, 4, 6, 10, 20),
-                          index  = c("rrCn", "rCn")) {
+                          index  = c("rrCn", "rCn"),
+                          C = NULL) {
 
   index       <- match.arg(index)
   assemblages <- .check_assemblages(assemblages)
   FUN         <- if (index == "rrCn") rrCn else rCn
 
   out <- vapply(alphas,
-                function(a) FUN(assemblages, alpha = a),
+                function(a) FUN(assemblages, alpha = a, C = C),
                 numeric(ncol(assemblages)))
 
   labs <- ifelse(alphas < 1e-6, "~0",
@@ -158,21 +185,22 @@ plotRarityProfile <- function(profile, ylab = NULL, legend = TRUE, ...) {
   if (is.null(ylab)) {
     idx  <- attr(profile, "index")
     ylab <- if (identical(idx, "rCn")) {
-      expression(rC[j]^{minute * alpha})
+      expression(italic(rC[j]^{minute * alpha}))
     } else {
-      expression(rrC[j]^{minute * alpha})
+      expression(italic(rrC[j]^{minute * alpha}))
     }
   }
 
   op <- graphics::par(no.readonly = TRUE)
   on.exit(graphics::par(op), add = TRUE)
   if (legend) graphics::par(mar = c(4.5, 4.5, 1.5, 6.5), xpd = TRUE)
+  graphics::par(family = op$family)
 
   cols <- grDevices::hcl.colors(nrow(profile), palette = "Dark 3")
 
   graphics::matplot(x, t(profile), type = "b", pch = 16, lty = 1,
                     col = cols, xaxt = "n",
-                    xlab = expression("Scale parameter" ~ (alpha)),
+                    xlab = expression(italic(alpha)),
                     ylab = ylab, ...)
   graphics::axis(1, at = x, labels = colnames(profile))
 
@@ -223,13 +251,24 @@ example_dataset2 <- function() {
 ## Leroy (2023) is recommended.
 ## -----------------------------------------------------------------------------
 leroyWeights <- function(assemblages, method = c("w1", "w2", "w3", "w4"),
-                         r = 0.25) {
+                         r = 0.25, Qmax = NULL) {
 
   method      <- match.arg(method)
-  assemblages <- .check_assemblages(assemblages)
+  assemblages <- suppressWarnings(.check_assemblages(assemblages))
 
-  Qi   <- rowSums(assemblages)
-  Qmax <- ncol(assemblages)
+  Qi <- rowSums(assemblages)
+
+  ## Qmax is the reference occurrence against which rarity is judged. Leroy
+  ## et al. take it to be the largest occurrence observed; following the
+  ## manuscript, the default here is the total number of communities, which
+  ## is the largest occurrence a species could attain. Set
+  ## Qmax = max(rowSums(assemblages)) to follow the original convention.
+  if (is.null(Qmax)) Qmax <- ncol(assemblages)
+  if (!is.numeric(Qmax) || length(Qmax) != 1L || Qmax < max(Qi)) {
+    stop("'Qmax' must be a single number not smaller than the largest ",
+         "occurrence.")
+  }
+
   Qmin <- min(Qi)
 
   w <- switch(method,
@@ -274,16 +313,18 @@ irr <- function(assemblages, w) {
 ## -----------------------------------------------------------------------------
 rarityCorProfile <- function(assemblages,
                              alphas = c(1e-10, 0.5, 1, 2, 4, 6, 10, 20),
-                             index  = c("rrCn", "rCn")) {
+                             index  = c("rrCn", "rCn"),
+                             C = NULL, Qmax = NULL) {
 
   index       <- match.arg(index)
   assemblages <- .check_assemblages(assemblages)
 
   cutoffs <- c(w1a = 0.05, w1b = 0.10, w1c = 0.15, w1d = 0.20, w1e = 0.25)
-  W <- lapply(cutoffs, function(r) leroyWeights(assemblages, "w1", r = r))
-  W$w2 <- leroyWeights(assemblages, "w2")
-  W$w3 <- leroyWeights(assemblages, "w3")
-  W$w4 <- leroyWeights(assemblages, "w4")
+  W <- lapply(cutoffs,
+              function(r) leroyWeights(assemblages, "w1", r = r, Qmax = Qmax))
+  W$w2 <- leroyWeights(assemblages, "w2", Qmax = Qmax)
+  W$w3 <- leroyWeights(assemblages, "w3", Qmax = Qmax)
+  W$w4 <- leroyWeights(assemblages, "w4", Qmax = Qmax)
 
   FUN  <- if (index == "rrCn") isr else irr
   ref  <- vapply(W, function(w) FUN(assemblages, w), numeric(ncol(assemblages)))
@@ -293,7 +334,8 @@ rarityCorProfile <- function(assemblages,
 
   EST <- if (index == "rrCn") rrCn else rCn
   out <- vapply(alphas,
-                function(a) stats::cor(EST(assemblages, a), ref),
+                function(a) stats::cor(EST(assemblages, a, C = C), ref,
+                                       use = "complete.obs"),
                 numeric(ncol(ref)))
 
   labs <- ifelse(alphas < 1e-6, "~0",
@@ -312,24 +354,18 @@ plotCorProfile <- function(profile, ylim = NULL, legend = TRUE, ...) {
   x <- seq_len(ncol(profile))
   if (is.null(ylim)) ylim <- range(c(profile, 0.5), na.rm = TRUE)
 
-  idx  <- attr(profile, "index")
-  xlab <- if (identical(idx, "rCn")) {
-    expression("Scale parameter of the generalized relative rarity" ~ (alpha))
-  } else {
-    expression("Scale parameter of the generalized relative" ~
-               "rarity-weighted richness" ~ (alpha))
-  }
 
   op <- graphics::par(no.readonly = TRUE)
   on.exit(graphics::par(op), add = TRUE)
   if (legend) graphics::par(mar = c(4.5, 4.5, 1.5, 7), xpd = TRUE)
+  graphics::par(family = op$family)
 
   cols <- grDevices::hcl.colors(nrow(profile), palette = "Dark 3")
 
   graphics::matplot(x, t(profile), type = "b", pch = 16, lty = 1,
                     col = cols, xaxt = "n", ylim = ylim,
-                    xlab = xlab,
-                    ylab = "Pearson correlation coefficient (r)", ...)
+                    xlab = expression(italic(alpha)),
+                    ylab = expression(italic(r)), ...)
   graphics::axis(1, at = x, labels = colnames(profile))
 
   if (legend) {

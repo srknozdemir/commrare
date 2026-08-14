@@ -1,17 +1,17 @@
 Package: commrare
 Type: Package
-Title: Community Rarity Estimators Based on the Generalized Deng Entropy
+Title: Rarity Profiles for Species Assemblages
 Version: 0.1.0
-Authors@R: person("Serkan", "Ozdemir", role = c("aut", "cre"),
-                  email = "serkanozdemir@isparta.edu.tr")
-Description: Computes the generalized relative community rarity-weighted
-    richness and the generalized relative community rarity from a
-    species-by-community incidence matrix. Both estimators derive from the
-    generalized Deng entropy and are governed by a single continuous scale
-    parameter that adjusts the weight given to species of low occurrence.
-    The input format follows that of the 'Rarity' package, so that the
-    estimators can be compared directly with the index of summed rarity and
-    the index of relative rarity of Leroy and colleagues.
+Authors@R: c(
+    person("Kursad", "Ozkan", role = "aut"),
+    person("Serkan", "Ozdemir", role = c("aut", "cre"),
+           email = "serkanozdemir@isparta.edu.tr"),
+    person("Bart", "Muys", role = "aut"))
+Description: Computes two occurrence-based rarity estimators for species
+    assemblages from the generalized Deng entropy: a rarity-weighted richness
+    and a richness-free community rarity. A continuous scale parameter adjusts
+    the weight given to rare species, yielding rarity profiles. Input follows
+    the 'Rarity' package format.
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 3.5.0)

@@ -27,6 +27,11 @@ DEVICE <- "tiff"      # "tiff" or "png"
 DPI    <- 600
 WIDTH  <- 7.5         # inches
 HEIGHT <- 4.6         # inches
+## Font family for the figures. Times New Roman is registered explicitly
+## below, because passing its name to the device alone is not reliable on
+## every platform. If it is unavailable the device falls back to its own
+## serif face, which is visually equivalent for these figures.
+FAMILY <- "TNR"
 
 ## The graphics back-end is selected automatically. R offers cairo on Linux
 ## and Windows, and quartz on macOS; on macOS cairo additionally requires
@@ -45,10 +50,30 @@ HEIGHT <- 4.6         # inches
   }
 })
 
+local({
+  if (.gfx_type == "quartz") {
+    ## quartzFont() takes the four faces in order: plain, bold, italic,
+    ## bold-italic. Giving the same name four times leaves italic() with no
+    ## italic face to use, and the text is drawn upright.
+    ok <- try(grDevices::quartzFonts(TNR = grDevices::quartzFont(c(
+      "Times New Roman",
+      "Times New Roman Bold",
+      "Times New Roman Italic",
+      "Times New Roman Bold Italic"))), silent = TRUE)
+    if (inherits(ok, "try-error")) FAMILY <<- "serif"   # quartz alias for Times
+  } else if (.Platform$OS.type == "windows") {
+    grDevices::windowsFonts(TNR = grDevices::windowsFont("Times New Roman"))
+  } else {
+    ## cairo resolves family names, and their faces, through fontconfig
+    FAMILY <<- "Times New Roman"
+  }
+})
+
 open_device <- function(name) {
   if (.gfx_type == "pdf") {
     f <- file.path("figures", paste0(name, ".pdf"))
-    grDevices::pdf(f, width = WIDTH, height = HEIGHT)
+    grDevices::pdf(f, width = WIDTH, height = HEIGHT, family = "Times")
+    graphics::par(family = "Times")
     return(f)
   }
   f <- file.path("figures", paste0(name, ".", DEVICE))
@@ -57,16 +82,34 @@ open_device <- function(name) {
     ## the resolution and content of the file are identical either way.
     if (.gfx_type == "quartz") {
       grDevices::tiff(f, width = WIDTH, height = HEIGHT, units = "in",
-                      res = DPI, type = "quartz")
+                      res = DPI, type = "quartz", family = FAMILY)
     } else {
       grDevices::tiff(f, width = WIDTH, height = HEIGHT, units = "in",
-                      res = DPI, compression = "lzw", type = .gfx_type)
+                      res = DPI, compression = "lzw", type = .gfx_type,
+                      family = FAMILY)
     }
   } else {
     grDevices::png(f, width = WIDTH, height = HEIGHT, units = "in",
-                   res = DPI, type = .gfx_type)
+                   res = DPI, type = .gfx_type, family = FAMILY)
   }
+  graphics::par(family = FAMILY)
   f
+}
+
+## Quick check that an italic face is actually available. If plain and
+## italic render at the same width the device has no italic face and the
+## labels will come out upright; the script says so rather than failing
+## silently.
+.italic_ok <- function() {
+  f <- tempfile(fileext = ".png")
+  grDevices::png(f, width = 400, height = 300, type = .gfx_type,
+                 family = FAMILY)
+  graphics::par(mar = c(0, 0, 0, 0))
+  graphics::plot.new()
+  w1 <- graphics::strwidth(expression(italic(ISR)), cex = 3)
+  w2 <- graphics::strwidth(expression(plain(ISR)), cex = 3)
+  grDevices::dev.off(); unlink(f)
+  !isTRUE(all.equal(w1, w2))
 }
 
 hr <- function(title) {
@@ -119,11 +162,11 @@ f <- open_device("Fig1_species_rarity_curves")
 op <- par(mar = c(4.5, 4.5, 1.5, 6.5), xpd = TRUE)
 cols <- hcl.colors(ncol(E1), palette = "Dark 3")
 matplot(rowSums(d1), E1, type = "l", lty = 1, lwd = 2, col = cols,
-        xlab = expression("Species occurrence" ~ (Q[i])),
-        ylab = expression(E[d(rS[i])]^{minute * alpha}))
+        xlab = expression(italic(S[i])),
+        ylab = expression(italic(E[d(rS[i])]^{minute * alpha})))
 legend(x = par("usr")[2], y = par("usr")[4], legend = colnames(E1),
        col = cols, lty = 1, lwd = 2, bty = "n", cex = 0.8, xjust = 0,
-       title = expression(alpha))
+       title = expression(italic(alpha)))
 par(op); invisible(dev.off())
 cat("\n  -> ", f, "\n", sep = "")
 
@@ -270,4 +313,6 @@ print(best4[match(ord, best4$index), ])
 hr("Session information")
 print(sessionInfo()$R.version$version.string)
 cat("Graphics back-end : ", .gfx_type, "\n", sep = "")
+cat("Font family       : ", FAMILY, "\n", sep = "")
+cat("Italic face found : ", .italic_ok(), "\n", sep = "")
 cat("Figures written to: ", normalizePath("figures"), "\n")
