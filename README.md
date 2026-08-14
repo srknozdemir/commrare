@@ -132,7 +132,7 @@ plotCorProfile(c5)
 Each existing index reaches its maximum correlation at a particular value of
 alpha, and that value rises as the weighting function of the index becomes more
 concentrated on rare species: ISR3, which declines linearly with occurrence, at
-alpha = 0.5; ISR4 at alpha = 2; the Gaussian variants at alpha between 4 and 20
+alpha = 0.5; ISR4 at alpha = 2; the Gaussian variants at alpha between 6 and 20
 as the cut-off point is lowered; and ISR2 = Qmax/Qi, the steepest of all, at
 alpha = 20.
 
@@ -144,10 +144,10 @@ Rarity profiles across a range of scale parameters:
 
 ```r
 p <- rarityProfile(m, index = "rrCn")
-plotRarityProfile(p, ylab = expression(rrC[j]^{minute * alpha}))
+plotRarityProfile(p)
 
 q <- rarityProfile(m, index = "rCn")
-plotRarityProfile(q, ylab = expression(rC[j]^{minute * alpha}))
+plotRarityProfile(q)
 ```
 
 The default range is `c(1e-10, 0.5, 1, 2, 4, 6, 10, 20)`, matching the values
