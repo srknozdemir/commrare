@@ -84,6 +84,21 @@ rrCn(m, alpha = 1)        # rarity-weighted richness
 rCn(m,  alpha = 1)        # community rarity
 ```
 
+Rarity profiles across a range of scale parameters:
+
+```r
+p <- rarityProfile(m, index = "rrCn")
+plotRarityProfile(p)
+
+q <- rarityProfile(m, index = "rCn")
+plotRarityProfile(q)
+```
+
+The default range is `c(1e-10, 0.5, 1, 2, 4, 6, 10, 20)`, matching the values
+used in the paper. A small positive value such as `1e-10` is used in place of
+the limit α → 0. The axis labels are derived from the profile itself, so no
+`ylab` need be supplied.
+
 ## Reproducing the results of the paper
 
 The script `reproduce_paper.R` regenerates every figure and every numerical
@@ -140,20 +155,6 @@ The contrast in the last three lines is the point of the two estimators:
 `rrCn` at low alpha is almost species richness, whereas `rCn` is largely
 independent of it at every value of the scale parameter.
 
-Rarity profiles across a range of scale parameters:
-
-```r
-p <- rarityProfile(m, index = "rrCn")
-plotRarityProfile(p)
-
-q <- rarityProfile(m, index = "rCn")
-plotRarityProfile(q)
-```
-
-The default range is `c(1e-10, 0.5, 1, 2, 4, 6, 10, 20)`, matching the values
-used in the paper. A small positive value such as `1e-10` is used in place of
-the limit α → 0.
-
 ## Input format
 
 A matrix or data frame with species in rows and communities (sampling plots) in
@@ -168,7 +169,16 @@ package (Leroy 2023), so the same object can be passed to both.
 The estimators are governed by three quantities. The first is the scale
 parameter; the other two are decisions about the dataset that are easily
 overlooked but that change every value the functions return. Each corresponds
-to an input cell in the spreadsheets accompanying the paper.
+to an input cell in the spreadsheets accompanying the paper:
+
+| Spreadsheet cell | Meaning | R equivalent |
+|---|---|---|
+| B1 | Scale parameter | `alpha` argument |
+| B2 | 1 = use C, 2 = use the largest observed occurrence | `Qmax` argument |
+| B3 | Number of sampled plots holding no species | added to `C` |
+| B4 | Reference value derived from B2 and B3 | computed internally |
+
+The defaults of the functions correspond to B1 = 1, B2 = 1 and B3 = 0.
 
 **The scale parameter, `alpha`.** How steeply rarity declines as occurrence
 rises, and hence how far the score of an assemblage is determined by its rarest
